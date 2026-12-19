@@ -1,26 +1,129 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Colours of a printed answer sheet: rose bubbles, filled in with blue ink. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-anek);
+  --color-brand: #233a9e;
+  --color-brand-dark: #182a78;
+  --color-brand-soft: #ebeefa;
+  --color-ink: #131a35;
+  --color-paper: #f5f6fb;
+  --color-line: #dde1ee;
+  --color-bubble: #e59aae;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-padding-top: 1.5rem;
+  }
+  body {
+    @apply bg-paper font-sans text-slate-700;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-ink;
+    text-wrap: balance;
+  }
+  a,
+  button,
+  summary {
+    @apply rounded-sm outline-brand focus-visible:outline-2 focus-visible:outline-offset-2;
+  }
+  input[type="checkbox"] {
+    @apply size-4 shrink-0 accent-brand;
+  }
+  code {
+    @apply rounded bg-brand-soft px-1 py-0.5 font-mono text-[0.9em] text-ink;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .input {
+    @apply mt-1.5 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-ink placeholder:text-slate-400 hover:border-slate-400 focus:border-brand focus:outline-3 focus:outline-brand/20 sm:text-sm;
+  }
+  .input[type="file"] {
+    @apply cursor-pointer p-1.5 text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand;
+  }
+  .label {
+    @apply block text-sm font-medium text-ink;
+  }
+  .button,
+  .button-light {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-default disabled:opacity-50;
+  }
+  .button {
+    @apply bg-brand text-white hover:bg-brand-dark;
+  }
+  .button-light {
+    @apply border border-slate-300 bg-white text-ink hover:border-brand hover:text-brand;
+  }
+  .link {
+    @apply font-medium text-brand underline decoration-brand/30 underline-offset-4 hover:decoration-brand;
+  }
+  .table {
+    @apply w-full text-left text-sm;
+  }
+  .table th {
+    @apply border-b border-line px-3 py-2 text-xs font-medium whitespace-nowrap text-slate-500;
+  }
+  .table td {
+    @apply border-b border-line/70 px-3 py-2.5 align-top text-ink tabular-nums;
+  }
+  .table td.font-mono {
+    @apply leading-5;
+  }
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .table :is(th, td):first-child {
+    @apply pl-0;
+  }
+
+  /* On a phone each row becomes a small block, with the column name beside the value. */
+  @media (width < 40rem) {
+    .table-stack,
+    .table-stack :is(tbody, tr, td) {
+      display: block;
+    }
+    .table-stack thead {
+      @apply sr-only;
+    }
+    .table-stack tr {
+      @apply border-b border-line py-3 last:border-b-0;
+    }
+    .table-stack td {
+      @apply flex justify-between gap-6 border-0 px-0 py-1 text-right;
+    }
+    .table-stack td::before {
+      content: attr(data-label);
+      @apply shrink-0 text-left text-slate-500;
+    }
+  }
+
+  .bubble {
+    @apply inline-grid size-5 shrink-0 place-items-center rounded-full border border-bubble bg-white text-[0.625rem] leading-none font-medium text-slate-400;
+  }
+  .bubble-right {
+    @apply border-emerald-700 bg-emerald-700 text-white;
+  }
+  .bubble-wrong {
+    @apply border-red-600 bg-red-600 text-white;
+  }
+  .bubble-key {
+    @apply border-2 border-emerald-700 text-emerald-800;
+  }
+  .bubble-filled {
+    @apply border-brand bg-brand text-white;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

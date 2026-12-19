@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// One row (id = 1): settings for this year's exam.
+model Exam {
+  id               Int       @id @default(1)
+  name             String
+  applicationsOpen Boolean   @default(true)
+  vacancies        Int
+  cardsReleasedAt  DateTime? @db.Timestamptz(3)
+}
+
+model District {
+  id      Int      @id
+  name    String   @unique
+  centres Centre[]
+}
+
+model Shift {
+  id       Int      @id
+  label    String
+  startsAt DateTime @db.Timestamptz(3)
+  seats    Seat[]
+}
+
+model Centre {
+  id           Int      @id @default(autoincrement())
+  code         String   @unique
+  name         String
+  districtId   Int
+  district     District @relation(fields: [districtId], references: [id])
+  active       Boolean  @default(true)
+  cancelReason String?
+  seats        Seat[]
+}
+
+/// Every physical seat in every shift is a row. A centre cannot be overfilled,
+/// because there is no row to put an extra candidate in.
+model Seat {
+  id            Int          @id @default(autoincrement())
+  centreId      Int
+  centre        Centre       @relation(fields: [centreId], references: [id])
+  shiftId       Int
+  shift         Shift        @relation(fields: [shiftId], references: [id])
+  seatNo        Int
+  groundFloor   Boolean
+  scribe        Boolean
+  /// Unique: a candidate can hold only one seat.
+  applicationId String?      @unique @db.Uuid
+  application   Application? @relation(fields: [applicationId], references: [id])
+
+  @@unique([centreId, shiftId, seatNo])
+}
+
+enum ApplicationStatus {
+  WAIVER_REVIEW
+  PENDING_PAYMENT
+  CONFIRMED
+}
+
+model Application {
+  id               String            @id @default(uuid()) @db.Uuid
+  /// Random, so nobody can guess the next one.
+  number           String            @unique
+  name             String
+  dob              DateTime          @db.Date
+  mobile           String
+  /// One application per person.
+  idNumber         String            @unique
+  passwordHash     String
+  failedLogins     Int               @default(0)
+  lockedUntil      DateTime?         @db.Timestamptz(3)
+  photoKey         String
+  districtPrefs    Int[]
+  needsGroundFloor Boolean           @default(false)
+  needsScribe      Boolean           @default(false)
+  waiverReason     String?
+  feeWaived        Boolean           @default(false)
+  status           ApplicationStatus
+  absent           Boolean           @default(false)
+  appliedAt        DateTime          @default(now()) @db.Timestamptz(3)
+
+  seat          Seat?
+  payments      Payment[]
+  cards         AdmitCard[]
+  sheets        Sheet[]
+  scores        Score[]
+  objections    Objection[]
+  notifications Notification[]
+}
+
+enum PaymentPurpose {
+  EXAM_FEE
+  OBJECTION
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+model Payment {
+  id            String         @id @default(uuid()) @db.Uuid
+  /// "fee:<applicationId>" or "objection:<objectionId>". Unique, so the same
+  /// thing can never be billed twice.
+  reference     String         @unique
+  purpose       PaymentPurpose
+  applicationId String         @db.Uuid
+  application   Application    @relation(fields: [applicationId], references: [id])
+  objectionId   String?        @unique @db.Uuid
+  objection     Objection?     @relation(fields: [objectionId], references: [id])
+  amountPaise   Int
+  status        PaymentStatus  @default(PENDING)
+  chargeId      String?        @unique
+  callbacks     Int            @default(0)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  paidAt        DateTime?      @db.Timestamptz(3)
+  /// When we last asked the gateway about it.
+  checkedAt     DateTime?      @db.Timestamptz(3)
+  refund        Refund?
+}
+
+enum RefundStatus {
+  QUEUED
+  DONE
+}
+
+model Refund {
+  id          String       @id @default(uuid()) @db.Uuid
+  /// Unique: a payment can be refunded only once.
+  paymentId   String       @unique @db.Uuid
+  payment     Payment      @relation(fields: [paymentId], references: [id])
+  amountPaise Int
+  reason      String
+  status      RefundStatus @default(QUEUED)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  doneAt      DateTime?    @db.Timestamptz(3)
+}
+
+/// The fake payment gateway's own books. Only lib/gateway.ts touches these two.
+model GatewayCharge {
+  orderId     String   @id
+  chargeId    String   @unique
+  amountPaise Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model GatewayRefund {
+  refundId    String   @id
+  chargeId    String
+  amountPaise Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum CardStatus {
+  PENDING
+  READY
+  INVALID
+}
+
+/// A new version is a new row; the old row stays and shows as INVALID.
+model AdmitCard {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id])
+  version       Int
+  /// What the QR code contains.
+  token         String      @unique
+  status        CardStatus  @default(PENDING)
+  centreName    String
+  districtName  String
+  shiftLabel    String
+  startsAt      DateTime    @db.Timestamptz(3)
+  seatNo        Int
+  photoKey      String
+  invalidReason String?
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  readyAt       DateTime?   @db.Timestamptz(3)
+
+  @@unique([applicationId, version])
+}
+
+enum SheetStatus {
+  ACCEPTED
+  REVIEW
+  REJECTED
+}
+
+model Sheet {
+  id               String       @id @default(uuid()) @db.Uuid
+  sheetNo          String       @unique
+  contentHash      String
+  applicationNo    String
+  applicationId    String?      @db.Uuid
+  application      Application? @relation(fields: [applicationId], references: [id])
+  /// Exactly what the scanner sent. Never edited.
+  answers          String
+  /// What a reviewer read from the sheet, when the machine could not.
+  correctedAnswers String?
+  status           SheetStatus
+  reviewReason     String?
+  reviewNote       String?
+  /// Set only while ACCEPTED. Unique: one counted sheet per candidate.
+  acceptedFor      String?      @unique @db.Uuid
+  batch            String
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  reviewedAt       DateTime?    @db.Timestamptz(3)
+  scores           Score[]
+
+  @@index([status])
+}
+
+enum KeyKind {
+  PROVISIONAL
+  FINAL
+}
+
+/// One version always holds the key of all three shifts, so a revised key can
+/// never reach two shifts and miss the third.
+model AnswerKey {
+  version     Int        @id
+  kind        KeyKind
+  /// { "1": ["A", "AC", "*", ...150], "2": [...], "3": [...] }  "*" = dropped
+  keys        Json
+  reason      String
+  publishedAt DateTime   @default(now()) @db.Timestamptz(3)
+  runs        ScoreRun[]
+}
+
+enum ObjectionStatus {
+  AWAITING_PAYMENT
+  FILED
+  UPHELD
+  REJECTED
+  EXPIRED
+}
+
+model Objection {
+  id             String          @id @default(uuid()) @db.Uuid
+  applicationId  String          @db.Uuid
+  application    Application     @relation(fields: [applicationId], references: [id])
+  shiftId        Int
+  questionNo     Int
+  proposedAnswer String
+  reason         String
+  status         ObjectionStatus @default(AWAITING_PAYMENT)
+  decisionNote   String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  decidedAt      DateTime?       @db.Timestamptz(3)
+  payment        Payment?
+
+  @@unique([applicationId, questionNo])
+  @@index([status])
+}
+
+/// One full calculation of everybody's final marks. Never edited after it is made.
+model ScoreRun {
+  id         Int             @id @default(autoincrement())
+  keyVersion Int
+  key        AnswerKey       @relation(fields: [keyVersion], references: [version])
+  /// Fingerprint of the sheets, key and vacancies that went in.
+  inputHash  String
+  /// Mean and standard deviation used for each shift and overall.
+  stats      Json
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  scores     Score[]
+  revision   ResultRevision?
+}
+
+model Score {
+  runId           Int
+  run             ScoreRun    @relation(fields: [runId], references: [id])
+  applicationId   String      @db.Uuid
+  application     Application @relation(fields: [applicationId], references: [id])
+  sheetId         String      @db.Uuid
+  sheet           Sheet       @relation(fields: [sheetId], references: [id])
+  shiftId         Int
+  correct         Int
+  wrong           Int
+  blank           Int
+  dropped         Int
+  /// Raw marks in quarter marks (+1 = 4, -0.25 = -1), so there is no rounding.
+  rawQuarters     Int
+  /// Normalised marks in hundredths (71.25 = 7125).
+  finalHundredths Int
+  rank            Int
+  selected        Boolean
+
+  @@id([runId, applicationId])
+  @@index([applicationId])
+}
+
+model ResultRevision {
+  number      Int       @id
+  runId       Int       @unique
+  run         ScoreRun  @relation(fields: [runId], references: [id])
+  reason      String
+  publishAt   DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  announcedAt DateTime? @db.Timestamptz(3)
+}
+
+enum Channel {
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  UNDELIVERED
+}
+
+model Notification {
+  id            String             @id @default(uuid()) @db.Uuid
+  applicationId String             @db.Uuid
+  application   Application        @relation(fields: [applicationId], references: [id])
+  topic         String
+  channel       Channel
+  body          String
+  status        NotificationStatus @default(QUEUED)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  sentAt        DateTime?          @db.Timestamptz(3)
+
+  /// The same message can never be created twice on the same channel.
+  @@unique([applicationId, topic, channel])
+  @@index([status])
+}
+
+/// The fake SMS/WhatsApp network: what actually reached a phone.
+model VendorMessage {
+  id        String   @id
+  channel   Channel
+  mobile    String
+  body      String
+  delivered Boolean
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  DEAD
+}
+
+/// Photos and admit cards. In the database, because a server on Vercel has no disk of its own.
+model StoredFile {
+  /// For example "photos/....png" or "cards/....pdf"
+  key       String   @id
+  data      Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+/// Background work. lib/worker.ts takes jobs from here.
+model Job {
+  id          Int       @id @default(autoincrement())
+  type        String
+  /// Unique: the same piece of work is queued only once.
+  key         String    @unique
+  targetId    String
+  priority    Int       @default(0)
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  runAfter    DateTime  @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  lastError   String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([status, priority, id])
+}
