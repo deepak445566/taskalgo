@@ -11,8 +11,9 @@ export const RECEIPT_WAIT_MS = 10_000;
 
 /** Vercel says itself which address it gave the app. */
 export const appUrl = () => {
+  const own = process.env.APP_URL || "http://localhost:3000";
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  return process.env.APP_URL || (vercel ? `https://${vercel}` : "http://localhost:3000");
+  return vercel && own.startsWith("http://localhost") ? `https://${vercel}` : own;
 };
 
 /** An error whose message is safe and useful to show to the user. */
