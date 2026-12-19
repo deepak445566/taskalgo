@@ -34,9 +34,11 @@ Other commands:
 ## Put it on Vercel
 
 1. On vercel.com choose **Add New > Project** and import this repository. The first build stops, because it has no database yet.
-2. In the project open **Storage**, create a **Neon** database in **Singapore** and connect it to the project. That sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+2. In the project open **Storage**, create a **Neon** database and connect it to the project. That sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 3. Under **Settings > Environment Variables** add the settings below.
 4. Press **Redeploy**. The build creates the tables and, the first time, the demo data.
+
+The website should run close to the database. `vercel.json` says `cle1`, which is next to Neon's AWS US East 2 (Ohio). For another region, change it there.
 
 ### Settings
 

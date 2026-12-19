@@ -9,6 +9,8 @@ const ROOT = process.cwd();
 const PG_DATA = path.join(ROOT, ".data", "postgres");
 const PG_LOG = path.join(ROOT, ".data", "postgres.log");
 
+export const isThisComputer = (url: string) => ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
+
 const SETTINGS = ["DATABASE_URL", "APP_URL", "SESSION_SECRET", "GATEWAY_SECRET", "ADMIN_PASSWORD"];
 
 /**
@@ -41,6 +43,12 @@ export function loadEnvironment() {
     console.log("Created .env with new random passwords.");
   }
   process.loadEnvFile(file);
+  if (process.env.LOCAL_POSTGRES === "1" && !isThisComputer(process.env.DATABASE_URL!)) {
+    throw new Error(
+      "DATABASE_URL in .env is a database on the internet, but LOCAL_POSTGRES=1 means the one on this computer.\n" +
+        "Nothing was started, so the live data is safe. Put the local address back, or set LOCAL_POSTGRES=0.",
+    );
+  }
 }
 
 async function canConnect(url: string) {
